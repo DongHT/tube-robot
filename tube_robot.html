@@ -1,0 +1,1225 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>微型管道侦察机器人 · 交互式三维结构与运动仿真</title>
+<style>
+:root{--bg:#070c15;--panel:#0f1725;--line:#1e2b45;--txt:#dbe5f5;--dim:#8ea2c0;--acc:#f6a821;--acc2:#37c2ff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:13px/1.55 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%}
+header{display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--line);flex:0 0 auto;background:#0a101c}
+h1{font-size:13.5px;margin:0;font-weight:600;letter-spacing:.4px}
+h1 small{color:var(--dim);font-weight:400;margin-left:8px;font-size:11.5px}
+#tabs{display:flex;gap:5px;margin-left:auto;flex-wrap:wrap}
+.tab{padding:4px 9px;border:1px solid var(--line);border-radius:6px;background:#0d1524;color:var(--dim);cursor:pointer;font-size:11.5px;user-select:none;white-space:nowrap}
+.tab.on{border-color:var(--acc);color:var(--acc);background:#1a1407}
+main{flex:1 1 auto;display:flex;min-height:0}
+#left{flex:1 1 auto;display:flex;flex-direction:column;min-width:0;min-height:0}
+#view{position:relative;flex:1 1 auto;min-height:0;background:radial-gradient(120% 120% at 50% 0%,#17253c 0%,#05090f 70%)}
+#gl{width:100%;height:100%;display:block}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;transform:translate(-50%,-50%);font-size:10.5px;padding:1px 6px;border-radius:4px;background:rgba(8,14,24,.78);border:1px solid #2a3a58;color:#bcd2f0;white-space:nowrap}
+.lab.acc{border-color:#f6a821;color:#f6a821}
+#tip{position:absolute;pointer-events:none;padding:4px 8px;border-radius:6px;background:rgba(6,12,22,.94);border:1px solid #2a3a58;font-size:11.5px;display:none;z-index:9;max-width:260px}
+#hud{position:absolute;left:10px;top:10px;font-size:11px;color:#8ea2c0;pointer-events:none;line-height:1.5}
+#hud b{color:#f6a821;font-weight:600}
+#sparks{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.spark{border:1px solid var(--line);border-radius:6px;background:#0b1322;padding:3px 5px 2px}
+.sp-hd{display:flex;justify-content:space-between;align-items:baseline;font-size:10.5px;gap:4px}
+.sp-nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-vv{color:#e8f1ff;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sp-cv{display:block;width:100%;height:32px;margin-top:2px}
+aside{flex:0 0 336px;border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+#asideTop{overflow:auto;padding:10px 12px;flex:1 1 auto}
+.sect{margin-bottom:12px}
+.sect h2{font-size:11px;letter-spacing:1px;color:var(--acc2);margin:0 0 5px;font-weight:600;text-transform:uppercase}
+.sect p{margin:0 0 6px;color:#b8c8e0;font-size:12px;line-height:1.6}
+.row{display:flex;align-items:center;gap:6px;margin:5px 0;font-size:11.5px;color:var(--dim)}
+.row input[type=range]{flex:1;accent-color:#f6a821}
+.btn{padding:3px 8px;border:1px solid var(--line);background:#0d1524;color:#b8c8e0;border-radius:5px;cursor:pointer;font-size:11.5px}
+.btn.on{border-color:var(--acc);color:var(--acc)}
+.ro{display:grid;grid-template-columns:1fr auto;gap:1px 8px;font-size:11.5px}
+.ro span:nth-child(odd){color:#8ea2c0}
+.ro span:nth-child(even){color:#e8f1ff;font-variant-numeric:tabular-nums;text-align:right}
+#parts{list-style:none;margin:0;padding:0;max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+#parts li{padding:3px 8px;font-size:11.5px;color:#9fb3cf;cursor:pointer;border-bottom:1px solid #131d30}
+#parts li:hover{background:#13203a;color:#fff}
+#parts li.on{background:#1f1808;color:var(--acc)}
+#info{border-top:1px solid var(--line);padding:8px 12px;background:#0b1322;font-size:11.5px;min-height:64px}
+#info h3{margin:0 0 3px;font-size:12.5px;color:var(--acc)}
+#info .kv{color:#9fb3cf}
+#info .kv b{color:#dbe5f5;font-weight:500}
+.hint{color:#6d7f99;font-size:11px}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <h1>微型管道侦察机器人 <small>交互式三维结构 / 爆炸图 / 运动学仿真</small></h1>
+  <div id="tabs"></div>
+</header>
+<main>
+  <div id="left">
+    <div id="view">
+      <canvas id="gl"></canvas>
+      <div id="labels"></div>
+      <div id="hud"></div>
+      <div id="tip"></div>
+    </div>
+  </div>
+  <aside>
+    <div id="asideTop"></div>
+    <div id="info"></div>
+  </aside>
+</main>
+</div>
+<script>
+(function(){
+'use strict';
+window.__errs=window.__errs||[];
+window.addEventListener('error',function(e){window.__errs.push((e.message||'')+' @'+(e.lineno||0));});
+/* =====================================================================
+   0. 数学
+   ===================================================================== */
+const M4={
+  id(){return new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);},
+  mul(a,b){const o=new Float32Array(16);for(let j=0;j<4;j++)for(let i=0;i<4;i++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+i]*b[j*4+k];o[j*4+i]=s;}return o;},
+  T(x,y,z){return new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1]);},
+  S(x,y,z){return new Float32Array([x,0,0,0,0,y,0,0,0,0,z,0,0,0,0,1]);},
+  rx(a){const c=Math.cos(a),s=Math.sin(a);return new Float32Array([1,0,0,0,0,c,s,0,0,-s,c,0,0,0,0,1]);},
+  ry(a){const c=Math.cos(a),s=Math.sin(a);return new Float32Array([c,0,-s,0,0,1,0,0,s,0,c,0,0,0,0,1]);},
+  rz(a){const c=Math.cos(a),s=Math.sin(a);return new Float32Array([c,s,0,0,-s,c,0,0,0,0,1,0,0,0,0,1]);},
+  persp(fov,asp,n,f){const t=1/Math.tan(fov/2),nf=1/(n-f);return new Float32Array([t/asp,0,0,0,0,t,0,0,0,0,(f+n)*nf,-1,0,0,2*f*n*nf,0]);},
+  look(e,c,u){
+    let z0=e[0]-c[0],z1=e[1]-c[1],z2=e[2]-c[2];
+    let L=1/Math.hypot(z0,z1,z2);z0*=L;z1*=L;z2*=L;
+    let x0=u[1]*z2-u[2]*z1,x1=u[2]*z0-u[0]*z2,x2=u[0]*z1-u[1]*z0;
+    L=Math.hypot(x0,x1,x2); if(L<1e-9){x0=1;x1=0;x2=0;}else{L=1/L;x0*=L;x1*=L;x2*=L;}
+    const y0=z1*x2-z2*x1,y1=z2*x0-z0*x2,y2=z0*x1-z1*x0;
+    return new Float32Array([x0,y0,z0,0,x1,y1,z1,0,x2,y2,z2,0,-(x0*e[0]+x1*e[1]+x2*e[2]),-(y0*e[0]+y1*e[1]+y2*e[2]),-(z0*e[0]+z1*e[1]+z2*e[2]),1]);
+  }
+};
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const lerp=(a,b,u)=>a+(b-a)*u;
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+function keys(arr,t){
+  if(t<=arr[0][0])return arr[0][1];
+  for(let i=1;i<arr.length;i++){
+    if(t<=arr[i][0]){const a=arr[i-1],b=arr[i];const u=(t-a[0])/(b[0]-a[0]);const s=u*u*(3-2*u);return a[1]+(b[1]-a[1])*s;}
+  }
+  return arr[arr.length-1][1];
+}
+
+/* =====================================================================
+   1. WebGL
+   ===================================================================== */
+const cv=document.getElementById('gl');
+const gl=cv.getContext('webgl',{antialias:true,alpha:true});
+let PROG=null,U={};
+function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(s),src);return s;}
+function initGL(){
+  const vs='attribute vec3 aP;attribute vec3 aN;uniform mat4 uMVP;uniform mat4 uModel;varying vec3 vN;varying vec3 vW;'+
+    'void main(){vec4 wp=uModel*vec4(aP,1.0);vW=wp.xyz;vN=(uModel*vec4(aN,0.0)).xyz;gl_Position=uMVP*vec4(aP,1.0);}';
+  const fs='precision mediump float;uniform vec3 uColor;uniform float uAlpha;uniform vec3 uCam;uniform float uHi;'+
+    'varying vec3 vN;varying vec3 vW;'+
+    'void main(){vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;'+
+    'vec3 V=normalize(uCam-vW);'+
+    'vec3 L=normalize(vec3(0.45,0.85,0.55));vec3 L2=normalize(vec3(-0.6,0.3,-0.7));'+
+    'float d=max(dot(N,L),0.0)*0.85+max(dot(N,L2),0.0)*0.24;'+
+    'float sp=pow(max(dot(N,normalize(L+V)),0.0),42.0)*0.32;'+
+    'float fr=pow(1.0-max(dot(N,V),0.0),2.0)*0.22;'+
+    'vec3 c=uColor*(0.30+d)+vec3(sp)+vec3(fr)*vec3(0.30,0.52,0.85);'+
+    'c=mix(c,vec3(1.0,0.72,0.22),uHi*0.50);'+
+    'gl_FragColor=vec4(c,uAlpha);}';
+  const p=gl.createProgram();
+  gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));
+  gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(p));
+  PROG=p;gl.useProgram(p);
+  U.aP=gl.getAttribLocation(p,'aP');U.aN=gl.getAttribLocation(p,'aN');
+  U.uMVP=gl.getUniformLocation(p,'uMVP');U.uModel=gl.getUniformLocation(p,'uModel');
+  U.uColor=gl.getUniformLocation(p,'uColor');U.uAlpha=gl.getUniformLocation(p,'uAlpha');
+  U.uCam=gl.getUniformLocation(p,'uCam');U.uHi=gl.getUniformLocation(p,'uHi');
+  gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
+}
+
+/* ---------- 网格 ---------- */
+function mkMesh(pos,nor,idx){
+  const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(pos),gl.STATIC_DRAW);
+  const nb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,nb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(nor),gl.STATIC_DRAW);
+  const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(idx),gl.STATIC_DRAW);
+  return {vb,nb,ib,count:idx.length};
+}
+function meshCube(){
+  const f=[[[0,0,-1],[[-.5,-.5,-.5],[.5,-.5,-.5],[.5,.5,-.5],[-.5,.5,-.5]]],
+           [[0,0,1],[[-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]]],
+           [[0,-1,0],[[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5]]],
+           [[0,1,0],[[-.5,.5,-.5],[.5,.5,-.5],[.5,.5,.5],[-.5,.5,.5]]],
+           [[-1,0,0],[[-.5,-.5,-.5],[-.5,.5,-.5],[-.5,.5,.5],[-.5,-.5,.5]]],
+           [[1,0,0],[[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5],[.5,-.5,.5]]]];
+  const pos=[],nor=[],idx=[];
+  f.forEach((fc,i)=>{
+    fc[1].forEach(v=>{pos.push(v[0],v[1],v[2]);nor.push(fc[0][0],fc[0][1],fc[0][2]);});
+    const b=i*4;idx.push(b,b+1,b+2,b,b+2,b+3);
+  });
+  return mkMesh(pos,nor,idx);
+}
+function meshCyl(n){
+  n=n||28;const pos=[],nor=[],idx=[];
+  for(let i=0;i<=n;i++){
+    const a=i/n*Math.PI*2,c=Math.cos(a),s=Math.sin(a);
+    pos.push(c,0.5,s);nor.push(c,0,s);
+    pos.push(c,-0.5,s);nor.push(c,0,s);
+  }
+  for(let i=0;i<n;i++){const b=i*2;idx.push(b,b+1,b+2,b+2,b+1,b+3);}
+  const capBase=pos.length/3;
+  for(let sgn=0;sgn<2;sgn++){
+    const y=sgn?0.5:-0.5,ny=sgn?1:-1;
+    const c0=pos.length/3;
+    pos.push(0,y,0);nor.push(0,ny,0);
+    for(let i=0;i<=n;i++){const a=i/n*Math.PI*2;pos.push(Math.cos(a),y,Math.sin(a));nor.push(0,ny,0);}
+    for(let i=0;i<n;i++){const b=c0+1+i;if(sgn)idx.push(c0,b,b+1);else idx.push(c0,b+1,b);}
+  }
+  return mkMesh(pos,nor,idx);
+}
+let MESH={};
+
+/* ---------- prim 构造 ---------- */
+function bx(w,h,d,x,y,z,col){return {m:'cube',mat:M4.mul(M4.T(x||0,y||0,z||0),M4.S(w,h,d)),col:col};}
+function bxr(x0,x1,y0,y1,z0,z1,col){return bx(x1-x0,y1-y0,z1-z0,(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,col);}
+function cylP(r,h,x,y,z,axis,col){
+  let rot=M4.id();
+  if(axis==='z')rot=M4.rx(Math.PI/2);
+  else if(axis==='x')rot=M4.rz(-Math.PI/2);
+  const m=M4.mul(M4.mul(M4.T(x||0,y||0,z||0),rot),M4.S(r,h,r));
+  return {m:'cyl',mat:m,col:col};
+}
+function boxAt(mat,w,h,d,x,y,z,col){return {m:'cube',mat:M4.mul(mat,M4.mul(M4.T(x||0,y||0,z||0),M4.S(w,h,d))),col:col};}
+
+/* ---------- 配色 ---------- */
+const COL={
+  frame:[0.47,0.52,0.60], tire:[0.10,0.11,0.13], hub:[0.60,0.65,0.72],
+  arm:[0.55,0.60,0.68], acc:[0.96,0.62,0.10], pcb:[0.06,0.42,0.30],
+  batt:[0.10,0.38,0.80], cam:[0.06,0.70,0.94], shell:[0.40,0.50,0.66],
+  duct:[0.38,0.52,0.75], ground:[0.14,0.18,0.25], warm:[0.95,0.72,0.25],
+  step:[0.30,0.36,0.46], beam:[0.45,0.38,0.28]
+};
+
+/* =====================================================================
+   2. 机器人装配树
+   ===================================================================== */
+const ST={x:0,y:0,z:0,yaw:0,pitch:0,roll:0,spinL:0,spinR:0,flip:0,psi:0,th1:0,th2:0,wy:{FL:0,FR:0,RL:0,RR:0},lamp:0};
+const NODES=[],N={},ROOT={local:M4.id(),world:M4.id(),prims:[],meta:null,expl:[0,0,0]};
+function add(o){o.world=M4.id();o.parent=o.parent||ROOT;NODES.push(o);if(o.id)N[o.id]=o;return o;}
+
+function buildRig(){
+  /* 下车体框架 */
+  add({id:'chassis',name:'下车体框架',parent:ROOT,local:M4.id(),col:COL.frame,expl:[0,0,0],
+    meta:{name:'下车体框架',qty:'1 件',mat:'6061-T6 铝合金',size:'220 × 72 × 80 mm',w:'≈1.7 kg',
+      note:'整体 CNC + 局部型材的承力框架，同时作为被动散热的导热体；电机座、电池仓、卷盘座、机械臂座均在其上。'},
+    prims:[
+      bxr(-110,110,40,46,-36,36,COL.frame),
+      bxr(-110,110,46,118,34,36,COL.frame),bxr(-110,110,46,118,-36,-34,COL.frame),
+      bxr(106,110,46,118,-34,34,COL.frame),bxr(-110,-106,46,118,-34,34,COL.frame),
+      bxr(-50,110,113,118,-30,30,COL.frame),
+      bxr(-106,110,96,100,-34,-30,COL.frame),bxr(-106,110,96,100,30,34,COL.frame)
+    ]});
+  /* 上盖外壳 */
+  add({id:'shell',name:'哑光外壳（上盖）',parent:N['chassis'],local:M4.id(),col:COL.shell,alpha:0.30,expl:[0,150,0],
+    meta:{name:'哑光外壳',qty:'1 套',mat:'PC+ABS，磨砂喷涂 #1a1a1a',size:'222 × 74 × 8 mm（上盖）',
+      note:'低反射哑光黑，从下方肉眼不易察觉；顶壳兼作散热鳍片载体（鳍片使等效散热面积 ×2）。'},
+    prims:[bxr(-111,111,118,126,-37,37,COL.shell)]});
+  /* 电池组 */
+  const cellP=[];
+  for(let i=0;i<4;i++)for(let j=0;j<3;j++)cellP.push(cylP(8.6,62,-41.6+i*19.2,80,-19.2+j*19.2,'y',COL.batt));
+  add({id:'battery',name:'电池组 14×18650',parent:N['chassis'],local:M4.id(),col:[0.08,0.28,0.55],expl:[0,-40,120],
+    meta:{name:'动力电池组',qty:'14 节 18650（4S3P）',mat:'NCM 锂电 + BMS 板',size:'76 × 54 × 65 mm',w:'≈0.66 kg（176 Wh）',
+      note:'置于车体最低处降低质心（质心高 ≤65 mm）。35 W 平均功耗可续航 5.0 h，2 h 任务要求有 2.5× 余量；支持快换。'},
+    prims:[bxr(-50,26,48,113,-27,27,[0.07,0.20,0.40])].concat(cellP)});
+  /* 主控 */
+  add({id:'jetson',name:'主控计算 Jetson Orin Nano',parent:N['chassis'],local:M4.id(),col:COL.pcb,expl:[0,90,-120],
+    meta:{name:'主控计算单元',qty:'1',mat:'Jetson Orin Nano（10–15 W 档）',size:'76 × 8 × 56 mm',w:'≈0.20 kg',
+      note:'视觉处理、H.265 硬编码、4G/有线通信调度、任务状态机；与底层 STM32 通过 RS485/CAN 交互。'},
+    prims:[bxr(30,106,104,112,-28,28,COL.pcb),bxr(34,100,112,117,-22,22,[0.55,0.58,0.62])]});
+  /* 实时控制 */
+  add({id:'mcu',name:'实时控制 STM32H7',parent:N['chassis'],local:M4.id(),col:[0.05,0.35,0.55],expl:[0,120,-140],
+    meta:{name:'底层运动控制',qty:'1',mat:'STM32H743（10 ms 周期）',size:'40 × 6 × 44 mm',
+      note:'四轮 FOC 电流环、摆臂驱动、机械臂关节闭环、编码器 M/T 测速、IMU 采集与越障状态机。'},
+    prims:[bxr(50,90,112,118,-22,22,[0.05,0.35,0.55])]});
+  /* 4G */
+  add({id:'radio',name:'4G 通信模块 + 天线',parent:N['chassis'],local:M4.id(),col:[0.20,0.30,0.45],expl:[0,160,60],
+    meta:{name:'4G 通信模块',qty:'1',mat:'4G 全网通 + 双天线',size:'40 × 8 × 30 mm',
+      note:'与电机驱动分板布局、拉开物理距离；链路切换 ≤300 ms，有线链路为备用主通道。'},
+    prims:[bxr(-20,20,112,120,-15,15,[0.20,0.30,0.45]),cylP(1.8,26,-18,134,-10,'y',[0.6,0.6,0.65]),cylP(1.8,26,18,134,-10,'y',[0.6,0.6,0.65])]});
+  /* IMU */
+  add({id:'imu',name:'IMU 姿态传感器',parent:N['chassis'],local:M4.id(),col:[0.5,0.3,0.1],expl:[0,190,0],
+    meta:{name:'IMU',qty:'1',mat:'6 轴（±8 g / ±2000 °/s）',size:'13 × 6 × 13 mm',
+      note:'俯仰角速率 > 阈值 且 驱动电流突增 → 触发越障模式（表1 判据）。'},
+    prims:[bxr(22,35,116,122,14,27,[0.5,0.3,0.1])]});
+  /* 前视相机 */
+  add({id:'camFront',name:'前视广角低照度相机',parent:N['chassis'],local:M4.id(),col:COL.cam,expl:[110,40,0],
+    meta:{name:'前视相机',qty:'1',mat:'1/2.8" 低照度 CMOS + 广角镜头',size:'16 × 22 × 28 mm',
+      note:'嵌入式安装、镜头与外壳齐平（不外露），镜头前加透明防护；弱光下配合 Retinex 增强。'},
+    prims:[bxr(92,108,86,110,-14,14,[0.12,0.14,0.18]),cylP(7,8,112,98,0,'x',COL.cam)]});
+  /* 补光 */
+  add({id:'light',name:'LED 补光灯（隐藏式）',parent:N['chassis'],local:M4.id(),col:COL.warm,expl:[60,80,0],
+    meta:{name:'补光灯',qty:'2',mat:'低功耗 LED + 扩散片',size:'6 × 6 × 10 mm',
+      note:'低亮度常亮，抓取/摄录阶段提亮；扩散结构避免局部过曝。'},
+    prims:[bxr(102,112,110,116,-24,-14,COL.warm),bxr(102,112,110,116,14,24,COL.warm)]});
+  /* 收放线卷盘 */
+  add({id:'reel',name:'主动收放线卷盘',parent:N['chassis'],local:M4.id(),col:[0.55,0.42,0.12],expl:[-140,0,0],
+    meta:{name:'收放线机构',qty:'1',mat:'卷盘 + 排线 + 张力检测 + 收线电机',size:'Φ52 × 36 mm',
+      note:'本版把 50 m 主卷盘放地面端、车内只收 10–15 m Φ3 mm 细缆（否则 50 m 标准网线需 2.05 L 腔体，占车体 37%）。'},
+    prims:[cylP(26,36,-84,68,0,'z',[0.55,0.42,0.12]),cylP(20,28,-84,68,0,'z',[0.25,0.55,0.75])]});
+  add({id:'roller',name:'导向滚轮 / 防扭转接头',parent:N['chassis'],local:M4.id(),col:[0.5,0.5,0.55],expl:[-190,-40,0],
+    meta:{name:'导向滚轮',qty:'1',mat:'POM + 防扭转旋转接头',size:'Φ16 × 12 mm',
+      note:'限制线缆最小弯曲半径，配合张力传感器做恒张力控制，卡滞即停并报警。'},
+    prims:[cylP(8,12,-104,30,0,'z',[0.5,0.5,0.55])]});
+
+  /* ---------- 机械臂 ---------- */
+  add({id:'armBase',name:'机械臂回转座（关节 1）',parent:N['chassis'],local:()=>M4.mul(M4.T(-30,118,0),M4.ry(ST.psi)),col:COL.arm,expl:[0,60,0],
+    meta:{name:'回转座 J1',qty:'1',mat:'无刷电机 + 谐波/行星减速 + 常闭电磁制动器',size:'Φ60 × 14 mm',
+      note:'绕竖直轴回转 ±180°；断电 ≤50 ms 由储能电容触发制动器锁止。'},
+    prims:[cylP(30,14,0,7,0,'y',COL.arm),cylP(16,10,0,12,0,'y',COL.acc)]});
+  add({id:'armUpper',name:'上臂（关节 2 俯仰）',parent:N['armBase'],local:()=>M4.mul(M4.T(0,14,0),M4.rz(ST.th1)),col:COL.arm,expl:[0,110,0],
+    meta:{name:'上臂 J2',qty:'1',mat:'碳纤维壳体 + 无刷关节',size:'L1 = 130 mm，24 × 30 mm 截面',
+      note:'额定量级 3.0 N·m（1.47 N·m 静载 × 2 动载系数）。'},
+    prims:[bxr(0,130,-12,12,-15,15,COL.arm),cylP(12,34,0,0,0,'z',COL.acc)]});
+  add({id:'armFore',name:'前臂（关节 3 折叠）',parent:N['armUpper'],local:()=>M4.mul(M4.T(130,0,0),M4.rz(ST.th2)),col:COL.arm,expl:[0,160,0],
+    meta:{name:'前臂 J3',qty:'1',mat:'碳纤维壳体 + 无刷关节',size:'L2 = 140 mm（+末端 30 mm）',
+      note:'末端总伸展 130+140+30 = 300 mm，与「末端操作半径 ≈300 mm」一致。'},
+    prims:[bxr(0,140,-10,10,-12,12,COL.arm),cylP(10,28,0,0,0,'z',COL.acc)]});
+  add({id:'gripper',name:'两指电动夹爪 + 快换接口',parent:N['armFore'],local:()=>M4.T(140,0,0),col:[0.3,0.34,0.4],expl:[0,220,40],
+    meta:{name:'末端夹爪',qty:'1',mat:'两指电动夹爪，橡胶防滑夹指，6 针快换',size:'抓取 10×10×30 ~ 18×18×65 mm',
+      note:'夹持力软件可调，额定抓取 ≤100 g（含物体自重）。快换口另可挂磁吸头或相机模块。'},
+    prims:[bx(26,10,7,13,0,11,[0.3,0.34,0.4]),bx(26,10,7,13,0,-11,[0.3,0.34,0.4])]});
+  add({id:'armCam',name:'末端摄像 + 补光模块',parent:N['armFore'],local:()=>M4.T(150,0,0),col:COL.cam,expl:[0,220,-40],
+    meta:{name:'末端相机',qty:'1',mat:'低照度 CMOS + 拾音麦克风 + 微型 LED',size:'24 × 16 × 20 mm',
+      note:'伸至风口格栅缝隙做隐蔽摄像录音；末端速度 100 mm/s，距目标 ≤10 mm 降至 30 mm/s 指数趋近。'},
+    prims:[bx(20,16,22,10,0,0,[0.12,0.14,0.18]),cylP(6,8,22,0,0,'x',COL.cam)]});
+
+  /* ---------- 行走 ---------- */
+  const WHEELS=[['FL',75,51],['FR',75,-51],['RL',-75,51],['RR',-75,-51]];
+  WHEELS.forEach(function(w){
+    const id=w[0],px=w[1],pz=w[2];
+    const nm=(px>0?'前':'后')+(pz>0?'左':'右')+'驱动轮';
+    add({id:'w'+id,name:nm,parent:ROOT,col:COL.tire,expl:[px>0?90:-90,0,pz>0?120:-120],
+      meta:{name:nm,qty:'4（四轮独立驱动）',mat:'橡胶胎 + 铝轮毂，轮毂无刷电机 + FOC',size:'Φ90 × 18 mm，轮距 102 mm',
+        note:'0.3 m/s 时 63.7 rpm，单轮需求 0.49 N·m（额定取 0.78，1.6× 余量）；编码器 ≥500 线。'},
+      local:function(){
+        const sp=(px>0?ST.spinR:ST.spinL);
+        const dy=ST.wy[id]||0;
+        return M4.mul(M4.mul(M4.mul(M4.T(px,45+dy,pz),M4.rx(Math.PI/2)),M4.ry(sp)),M4.id());
+      },
+      prims:[
+        cylP(45,18,0,0,0,'y',COL.tire),cylP(24,20,0,0,0,'y',COL.hub),
+        bx(6,18,8,36,0,0,[0.85,0.86,0.9]),bx(6,18,8,-36,0,0,[0.85,0.86,0.9]),
+        bx(18,18,6,0,0,36,[0.85,0.86,0.9]),bx(18,18,6,0,0,-36,[0.85,0.86,0.9])
+      ]});
+  });
+  /* 摆臂 */
+  [['L',39],['R',-39]].forEach(function(f){
+    const side=f[0],pz=f[1];
+    add({id:'flip'+side,name:'前摆臂 '+side,parent:ROOT,col:[0.85,0.55,0.15],expl:[0,0,pz>0?100:-100],
+      meta:{name:'摆臂 '+side,qty:'2（左右各一条）',mat:'6061 摆臂 + 独立无刷驱动 + 臂端 Φ50 随动轮',size:'长 120 mm，回转 ±135°（270° 行程）',
+        note:'抬升能力 = 120 − 45（轴心高）= 75 mm > 60 mm 台阶需求 ×1.25 余量；静力矩 4.71 N·m，峰值按 1.5× 取 7.1 N·m。'},
+      local:function(){return M4.mul(M4.T(75,45,pz),M4.rz(ST.flip));},
+      prims:[
+        bxr(0,120,-7,7,-3,3,[0.85,0.55,0.15]),
+        M4.mul? null : null,
+        {m:'cyl',mat:M4.mul(M4.T(120,0,0),M4.rx(Math.PI/2)),col:[0.15,0.16,0.18]},
+        cylP(25,14,120,0,0,'z',COL.tire),
+        cylP(14,20,0,0,0,'z',COL.acc)
+      ].filter(Boolean)});
+  });
+  NODES.forEach(function(n){
+    if(!n.prims)return;
+    let r=0;
+    n.prims.forEach(function(p){
+      if(!p)return;
+      const m=p.mat;const h=0.5*Math.hypot(Math.hypot(m[0],m[1],m[2]),Math.hypot(m[4],m[5],m[6]),Math.hypot(m[8],m[9],m[10]));
+      r=Math.max(r,Math.hypot(m[12],m[13],m[14])+h);
+    });
+    n.rad=r;
+  });
+}
+
+/* =====================================================================
+   3. 渲染
+   ===================================================================== */
+let STATIC=[];
+let VP=M4.id(),EYE=[0,0,1000],VIEWW=1,VIEWH=1;
+let CAM={theta:-0.85,phi:0.42,dist:820,target:[0,90,0]};
+let EXPL=0,SHELL_ON=true,HI=null;
+
+function setStatic(arr){STATIC=arr||[];}
+function camEye(){
+  const p=CAM.phi,d=CAM.dist;
+  return [CAM.target[0]+d*Math.cos(p)*Math.sin(CAM.theta),CAM.target[1]+d*Math.sin(p),CAM.target[2]+d*Math.cos(p)*Math.cos(CAM.theta)];
+}
+function syncSize(){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+  VIEWW=cv.clientWidth;VIEWH=cv.clientHeight;
+}
+function updateWorld(){
+  ROOT.world=M4.mul(M4.mul(M4.mul(M4.T(ST.x,ST.y,ST.z),M4.ry(ST.yaw)),M4.rz(ST.pitch)),M4.rx(ST.roll));
+  if(window.__probe)window.__probe.st=[+ST.x.toFixed(1),+ST.y.toFixed(1),+ST.z.toFixed(1)];
+  for(const n of NODES){
+    const L=(typeof n.local==='function')?n.local():n.local;
+    let w=M4.mul(n.parent?n.parent.world:M4.id(),L);
+    if(EXPL>0&&n.expl){const e=EXPL;w=M4.mul(M4.T(n.expl[0]*e,n.expl[1]*e,n.expl[2]*e),w);}
+    n.world=w;
+  }
+  for(const s of STATIC)s.world=s.mat||M4.id();
+}
+function drawPrim(node,pr,hi){
+  const model=M4.mul(node.world,pr.mat);
+  const mvp=M4.mul(VP,model);
+  gl.uniformMatrix4fv(U.uModel,false,model);
+  gl.uniformMatrix4fv(U.uMVP,false,mvp);
+  const c=pr.col||node.col||[0.6,0.6,0.6];
+  gl.uniform3f(U.uColor,c[0],c[1],c[2]);
+  const a=(pr.alpha!=null)?pr.alpha:((node.alpha!=null)?node.alpha:1);
+  gl.uniform1f(U.uAlpha,a);
+  gl.uniform1f(U.uHi,hi?1:0);
+  const me=MESH[pr.m];
+  gl.bindBuffer(gl.ARRAY_BUFFER,me.vb);gl.enableVertexAttribArray(U.aP);gl.vertexAttribPointer(U.aP,3,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,me.nb);gl.enableVertexAttribArray(U.aN);gl.vertexAttribPointer(U.aN,3,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,me.ib);
+  gl.drawElements(gl.TRIANGLES,me.count,gl.UNSIGNED_SHORT,0);
+}
+function render(){
+  syncSize();
+  gl.viewport(0,0,cv.width,cv.height);
+  gl.clearColor(0,0,0,0);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(PROG);
+  EYE=camEye();
+  const proj=M4.persp(45*Math.PI/180,VIEWW/Math.max(VIEWH,1),5,20000);
+  const view=M4.look(EYE,CAM.target,[0,1,0]);
+  VP=M4.mul(proj,view);
+  gl.uniform3f(U.uCam,EYE[0],EYE[1],EYE[2]);
+    const op=[],tr=[];
+    const all=STATIC.concat(ROOT.prims&&ROOT.prims.length?[ROOT]:[],NODES);
+    for(const n of all){
+      if(n.hidden)continue;
+      if(n.id==='shell'&&!SHELL_ON)continue;
+      if(!n.prims||!n.prims.length)continue;
+      const hi=(HI&&n===HI);
+      for(const p of n.prims){
+        if(!p)continue;
+        const a=(p.alpha!=null)?p.alpha:((n.alpha!=null)?n.alpha:1);
+        if(a>=1)op.push([n,p,hi]);else tr.push([n,p,hi]);
+      }
+    }
+    gl.disable(gl.BLEND);gl.depthMask(true);
+  if(window.__probe)window.__probe.draw=[op.length,tr.length,op.filter(function(i){return i[0]===ROOT;}).length];
+    for(const it of op)drawPrim(it[0],it[1],it[2]);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+    for(const it of tr)drawPrim(it[0],it[1],false);
+    gl.depthMask(true);gl.disable(gl.BLEND);
+}
+
+/* ---------- 3D -> 2D 标注 ---------- */
+const labelPool=new Map();
+function project(p){
+  const m=VP;
+  const x=m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12];
+  const y=m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13];
+  const w=m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15];
+  if(w<=0.001)return null;
+  return [(x/w*0.5+0.5)*VIEWW,(1-(y/w*0.5+0.5))*VIEWH];
+}
+function setLabels(list){
+  const holder=document.getElementById('labels');
+  const seen=new Set();
+  list.forEach(function(L){
+    const k=L.id||L.text;seen.add(k);
+    let d=labelPool.get(k);
+    if(!d){d=document.createElement('div');d.className='lab';holder.appendChild(d);labelPool.set(k,d);}
+    const sp=project(L.pos);
+    if(!sp){d.style.display='none';return;}
+    d.style.display='';d.textContent=L.text;d.style.left=sp[0]+'px';d.style.top=sp[1]+'px';
+    d.className='lab'+(L.acc?' acc':'');
+  });
+  labelPool.forEach(function(d,k){if(!seen.has(k))d.style.display='none';});
+}
+
+/* ---------- 拾取 ---------- */
+function rayFromMouse(px,py){
+  const f=[CAM.target[0]-EYE[0],CAM.target[1]-EYE[1],CAM.target[2]-EYE[2]];
+  let fl=Math.hypot(f[0],f[1],f[2]);f[0]/=fl;f[1]/=fl;f[2]/=fl;
+  const up=[0,1,0];
+  let r=[f[1]*up[2]-f[2]*up[1],f[2]*up[0]-f[0]*up[2],f[0]*up[1]-f[1]*up[0]];
+  const rl=Math.hypot(r[0],r[1],r[2]);r[0]/=rl;r[1]/=rl;r[2]/=rl;
+  const u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
+  const ndx=(px/VIEWW)*2-1,ndy=1-(py/VIEWH)*2;
+  const t=Math.tan(45*Math.PI/360),asp=VIEWW/Math.max(VIEWH,1);
+  const d=[f[0]+r[0]*ndx*t*asp+u[0]*ndy*t,f[1]+r[1]*ndx*t*asp+u[1]*ndy*t,f[2]+r[2]*ndx*t*asp+u[2]*ndy*t];
+  const dl=Math.hypot(d[0],d[1],d[2]);
+  return {o:EYE.slice(),d:[d[0]/dl,d[1]/dl,d[2]/dl]};
+}
+function pick(px,py){
+  const ray=rayFromMouse(px,py);let best=null,bt=1e9;
+  for(const n of NODES){
+    if(!n.meta||n.hidden)continue;
+    if(n.id==='shell'&&!SHELL_ON)continue;
+    const c=[n.world[12],n.world[13],n.world[14]];
+    const oc=[c[0]-ray.o[0],c[1]-ray.o[1],c[2]-ray.o[2]];
+    const tca=oc[0]*ray.d[0]+oc[1]*ray.d[1]+oc[2]*ray.d[2];
+    const d2=oc[0]*oc[0]+oc[1]*oc[1]+oc[2]*oc[2]-tca*tca;
+    const R=n.rad*0.85;
+    if(d2<=R*R){const t=tca-Math.sqrt(R*R-d2);if(t>0&&t<bt){bt=t;best=n;}}
+  }
+  return best;
+}
+
+/* =====================================================================
+   4. 交互（轨道相机）
+   ===================================================================== */
+let drag=null;
+cv.addEventListener('pointerdown',function(e){
+  cv.setPointerCapture(e.pointerId);
+  drag={x:e.clientX,y:e.clientY,pan:(e.button===2||e.shiftKey),moved:0};
+});
+cv.addEventListener('pointermove',function(e){
+  const rect=cv.getBoundingClientRect();
+  if(drag){
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    drag.moved+=Math.abs(dx)+Math.abs(dy);
+    if(drag.pan){
+      const f=[CAM.target[0]-EYE[0],CAM.target[1]-EYE[1],CAM.target[2]-EYE[2]];
+      const fl=Math.hypot(f[0],f[1],f[2]);f[0]/=fl;f[1]/=fl;f[2]/=fl;
+      const r=[-f[2],0,f[0]];const rl=Math.hypot(r[0],r[1],r[2])||1;
+      const k=CAM.dist*0.0016;
+      CAM.target[0]+=(-dx*r[0]/rl)*k;CAM.target[2]+=(-dx*r[2]/rl)*k;
+      CAM.target[1]+=dy*k;
+    }else{
+      CAM.theta-=dx*0.008;
+      CAM.phi=clamp(CAM.phi+dy*0.006,-0.25,1.45);
+    }
+    drag.x=e.clientX;drag.y=e.clientY;
+    return;
+  }
+  const n=pick(e.clientX-rect.left,e.clientY-rect.top);
+  const tip=document.getElementById('tip');
+  if(n){
+    tip.style.display='block';tip.style.left=(e.clientX-rect.left+12)+'px';tip.style.top=(e.clientY-rect.top+10)+'px';
+    tip.innerHTML='<b>'+n.meta.name+'</b><br/>'+n.meta.size+' · '+n.meta.mat;
+  }else tip.style.display='none';
+  HI=n;
+});
+cv.addEventListener('pointerup',function(e){
+  if(drag&&drag.moved<5){
+    const rect=cv.getBoundingClientRect();
+    const n=pick(e.clientX-rect.left,e.clientY-rect.top);
+    if(n)selectPart(n);else selectPart(null);
+  }
+  drag=null;
+});
+cv.addEventListener('wheel',function(e){
+  e.preventDefault();
+  CAM.dist=clamp(CAM.dist*Math.exp(e.deltaY*0.0011),120,6000);
+},{passive:false});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+
+/* =====================================================================
+   5. 部件信息面板
+   ===================================================================== */
+function selectPart(n){
+  HI=n;
+  const box=document.getElementById('info');
+  document.querySelectorAll('#parts li').forEach(function(li){li.classList.toggle('on',!!n&&li.dataset.id===n.id);});
+  if(!n){box.innerHTML='<h3>部件信息</h3><div class="hint">在三维视图中点击任意零件，或在上方列表中选取，这里显示其规格与作用。</div>';return;}
+  const m=n.meta;
+  box.innerHTML='<h3>'+m.name+'</h3><div class="kv">'+
+    '<div><b>数量</b> '+m.qty+'</div><div><b>材料/驱动</b> '+m.mat+'</div><div><b>关键尺寸</b> '+m.size+
+    (m.w?'</div><div><b>重量</b> '+m.w:'')+'</div><div style="margin-top:4px;color:#b8c8e0">'+m.note+'</div>';
+}
+function buildPartList(){
+  const ul=document.getElementById('parts');
+  ul.innerHTML='';
+  NODES.filter(function(n){return n.meta&&n.id!=='shell'||n.id==='shell';}).forEach(function(n){
+    const li=document.createElement('li');li.textContent=n.meta.name;li.dataset.id=n.id;
+    li.onclick=function(){selectPart(n);};
+    ul.appendChild(li);
+  });
+}
+
+/* =====================================================================
+   6. 小图（每条变量一张迷你曲线）
+   ===================================================================== */
+let CH={defs:[],data:{},t:0,tmax:1,warm:false,els:[]};
+function chartInit(defs){
+  CH={defs:defs||[],data:{},t:0,tmax:1,warm:true,els:[]};
+  (defs||[]).forEach(function(d){CH.data[d.key]=[];});
+  const box=document.getElementById('sparks');
+  if(!box)return;
+  box.innerHTML='';
+  (defs||[]).forEach(function(d){
+    const wrap=document.createElement('div');wrap.className='spark';
+    wrap.innerHTML='<div class="sp-hd"><span class="sp-nm" style="color:'+d.color+'">'+d.name+'</span>'+
+      '<span class="sp-vv">–</span></div><canvas class="sp-cv"></canvas>';
+    box.appendChild(wrap);
+    const c=wrap.querySelector('canvas');
+    CH.els.push({d:d,cv:c,ctx:c.getContext('2d'),vv:wrap.querySelector('.sp-vv')});
+  });
+}
+function chartPush(t,vals){
+  CH.t=t;
+  if(window.__probe){window.__probe.chartT=t;window.__probe.chartVals=vals;}
+  (CH.defs||[]).forEach(function(d){
+    CH.data[d.key].push([t,vals[d.key]==null?0:vals[d.key]]);
+    if(CH.data[d.key].length>2600)CH.data[d.key].shift();
+  });
+}
+function chartDraw(){
+  if(!CH.warm||!CH.els.length)return;
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const tmax=Math.max(CH.t,1e-3);
+  CH.els.forEach(function(E){
+    const arr=CH.data[E.d.key]||[];
+    const w=E.cv.clientWidth||120,h=E.cv.clientHeight||32;
+    if(E.cv.width!==Math.round(w*dpr)||E.cv.height!==Math.round(h*dpr)){
+      E.cv.width=Math.round(w*dpr);E.cv.height=Math.round(h*dpr);
+    }
+    const g=E.ctx;
+    g.setTransform(dpr,0,0,dpr,0,0);
+    g.clearRect(0,0,w,h);
+    g.fillStyle='#0b1322';g.fillRect(0,0,w,h);
+    if(arr.length<2){E.vv.textContent='–';return;}
+    let lo=Infinity,hi=-Infinity;
+    for(const p of arr){if(p[1]<lo)lo=p[1];if(p[1]>hi)hi=p[1];}
+    if(hi-lo<1e-9){hi=lo+1;lo=lo-1;}
+    const pad=(hi-lo)*0.15;lo-=pad;hi+=pad;
+    if(lo<0&&hi>0){
+      const y0=h*(1-(0-lo)/(hi-lo));
+      g.strokeStyle='#1b2a44';g.lineWidth=1;g.beginPath();g.moveTo(0,y0);g.lineTo(w,y0);g.stroke();
+    }
+    const Y=function(v){return h-2-(h-4)*((v-lo)/(hi-lo));};
+    const step=Math.max(1,Math.ceil(arr.length/120));
+    g.beginPath();g.lineWidth=1.6;g.strokeStyle=E.d.color;
+    let first=true;
+    for(let i=0;i<arr.length;i+=step){
+      const p=arr[i];const x=(p[0]/tmax)*w;
+      if(first){g.moveTo(x,Y(p[1]));first=false;}else g.lineTo(x,Y(p[1]));
+    }
+    const last=arr[arr.length-1];
+    g.lineTo((last[0]/tmax)*w,Y(last[1]));
+    g.stroke();
+    g.fillStyle=E.d.color;g.beginPath();g.arc((last[0]/tmax)*w,Math.max(2,Math.min(h-2,Y(last[1]))),1.8,0,6.284);g.fill();
+    E.vv.textContent=last[1].toFixed(2)+' '+E.d.unit;
+  });
+}
+
+/* =====================================================================
+   7. 通用环境构件
+   ===================================================================== */
+function gridPrims(){
+  const P=[],N=20,S=100;
+  for(let i=-N;i<=N;i+=2){
+    P.push(bx(S*2*N,1,1.5,0,-2,i*S,COL.ground));/* 简化：用细条代替网格线 */
+  }
+  return P.slice(0,0);
+}
+function floorSlab(x0,x1,z0,z1,y,col){
+  return bxr(x0,x1,y-8,y,z0,z1,col||COL.ground);
+}
+function gridFloor(y){
+  const P=[];
+  for(let i=-8;i<=8;i++){
+    P.push(bx(2400,1,3,0,y+0.5,i*150, i%2===0?[0.20,0.26,0.36]:[0.14,0.19,0.27]));
+  }
+  return P;
+}
+
+/* =====================================================================
+   8. 场景
+   ===================================================================== */
+const SCENES={};
+let scn=null,TAB='structure',PLAY=true,SPEED=1;
+
+/* ---- ① 90° 弯道 ---- */
+SCENES.turn=(function(){
+  const v0=200, R=450;
+  const L1=600, L2=R*Math.PI/2, L3=420;
+  const s={t:0,d:0,psi:0};
+  function ductPrims(){
+    const P=[];
+    // 直线段 1（x -300 → 400）
+    let m=M4.mul(M4.T(50,0,0),M4.ry(0));
+    P.push(boxAt(m,700,10,300,0,-5,0,COL.ground));
+    P.push(boxAt(m,700,200,4,0,100,150,COL.duct));P[P.length-1].alpha=0.10;
+    P.push(boxAt(m,700,200,4,0,100,-150,COL.duct));P[P.length-1].alpha=0.10;
+    P.push(boxAt(m,700,4,300,0,200,0,COL.duct));P[P.length-1].alpha=0.08;
+    // 圆弧段
+    const N=18,dpsi=(Math.PI/2)/N;
+    for(let i=0;i<N;i++){
+      const p0=i*dpsi,pm=(i+0.5)*dpsi;
+      const x=400+R*Math.sin(pm), z=-R+R*Math.cos(pm);
+      const mm=M4.mul(M4.T(x,0,z),M4.ry(p0));
+      const len=R*dpsi+4;
+      P.push(boxAt(mm,len,10,300,0,-5,0,COL.ground));
+      P.push(boxAt(mm,len,200,4,0,100,150,COL.duct));P[P.length-1].alpha=0.10;
+      P.push(boxAt(mm,len,200,4,0,100,-150,COL.duct));P[P.length-1].alpha=0.10;
+      P.push(boxAt(mm,len,4,300,0,200,0,COL.duct));P[P.length-1].alpha=0.08;
+    }
+    // 直线段 2（沿 -z）
+    let m2=M4.mul(M4.T(850,0,-660),M4.ry(Math.PI/2));
+    P.push(boxAt(m2,420,10,300,0,-5,0,COL.ground));
+    P.push(boxAt(m2,420,200,4,0,100,150,COL.duct));P[P.length-1].alpha=0.10;
+    P.push(boxAt(m2,420,200,4,0,100,-150,COL.duct));P[P.length-1].alpha=0.10;
+    P.push(boxAt(m2,420,4,300,0,200,0,COL.duct));P[P.length-1].alpha=0.08;
+    return [{prims:P}];
+  }
+  return {
+    id:'turn',title:'① 90° 直角弯道 · 差速转向',
+    cam:{theta:-1.15,phi:0.55,dist:1050,target:[320,60,-180]},
+    follow:function(){return [ST.x,70,ST.z];},
+    desc:'300 × 200 mm 风管 + 90° 弯头（内半径 300 mm = 1× 管宽）。车体内接圆 Ø259.4 mm，对 300 mm 管宽双侧余量各 20.3 mm，可原地转向；本段按 R=450 中心线圆弧差速通过。',
+    defs:[
+      {key:'vL',name:'左轮速',unit:'mm/s',color:'#37c2ff'},
+      {key:'vR',name:'右轮速',unit:'mm/s',color:'#f6a821'},
+      {key:'yaw',name:'航向角 ψ',unit:'°',color:'#8ef58e'},
+      {key:'om',name:'横摆角速度 ω',unit:'rad/s',color:'#ff7ab6'}
+    ],
+    build:function(){return ductPrims();},
+    reset:function(){
+      s.t=0;s.d=0;s.psi=0;
+      ST.x=-200;ST.y=0;ST.z=0;ST.yaw=0;ST.pitch=0;ST.roll=0;ST.flip=0;ST.psi=0;ST.th1=0;ST.th2=Math.PI;
+      ST.spinL=0;ST.spinR=0;
+      const ring=[];
+      for(let i=0;i<26;i++){
+        const a=i*Math.PI*2/26;
+        ring.push({m:'cube',mat:M4.mul(M4.ry(a),M4.mul(M4.T(129.7,0,0),M4.S(34,3,4))),col:[1.0,0.66,0.10]});
+      }
+      ring.push({m:'cyl',mat:M4.S(129.7,1,129.7),col:[0.95,0.62,0.10],alpha:0.20});
+      ROOT.prims=ring;
+      chartInit(this.defs);
+    },
+    step:function(dt){
+      s.t+=dt;
+      const T=L1/v0+L2/v0+L3/v0;
+      if(s.t>T+1.2){this.reset();}
+      s.d=Math.min(v0*s.t,L1+L2+L3);
+      let x,z,yaw,om=0;
+      if(s.d<L1){x=-200+s.d;z=0;yaw=0;}
+      else if(s.d<L1+L2){const psi=(s.d-L1)/R;x=400+R*Math.sin(psi);z=-R+R*Math.cos(psi);yaw=psi;om=v0/R;}
+      else{x=850;z=-450-(s.d-L1-L2);yaw=Math.PI/2;}
+      s.psi=yaw;
+      ST.x=x;ST.z=z;ST.yaw=yaw;
+      const bHalf=51;
+      const vL=v0-om*bHalf, vR=v0+om*bHalf;
+      ST.spinL+=vL*dt/45;ST.spinR+=vR*dt/45;
+      chartPush(s.t,{vL:vL,vR:vR,yaw:yaw*180/Math.PI,om:om});
+      s.vL=vL;s.vR=vR;s.om=om;
+    },
+    ro:function(){
+      return [['车体内接圆','Ø259.4 mm'],['管截面 宽×高','300 × 200 mm'],['侧向余量（单侧）','20.3 mm'],
+        ['当前速度','0.20 m/s'],['左 / 右轮速',s.vL.toFixed(0)+' / '+s.vR.toFixed(0)+' mm/s'],
+        ['横摆角速度',(s.om||0).toFixed(2)+' rad/s'],['航向角 ψ',(s.psi*180/Math.PI).toFixed(1)+' °'],
+        ['转向方式','差速（可原地转）']];
+    },
+    labels:function(){
+      return [
+        {id:'w',text:'管截面 300 × 200 mm',pos:[100,215,0],acc:false},
+        {id:'c',text:'90° 弯头 内半径 R300',pos:[560,150,-120],acc:false},
+        {id:'r',text:'内接圆 Ø259.4 · 余量 20.3/侧',pos:[ST.x,120,ST.z],acc:true}
+      ];
+    }
+  };
+})();
+
+/* ---- ② 60 mm 台阶 ---- */
+SCENES.step=(function(){
+  const s={t:0};
+  const XR=[[0,-520],[1.2,-280],[2.8,-208],[3.6,-138],[4.6,-78],[7.4,20],[9.0,120],[12,700]];
+  const YF=[[0,45],[1.6,45],[2.8,105],[12,105]];
+  const YR=[[0,45],[5.2,45],[7.4,105],[12,105]];
+  const FL=[[0,0],[1.2,0],[1.6,-22],[2.8,-61],[3.6,-61],[4.6,0],[5.2,0],[6.3,-20],[7.4,-20],[8.4,0],[12,0]];
+  const PH=[[0,0],[1.2,0],[1.6,0],[2.8,0],[3.6,0],[4.6,0],[5.2,0],[6.3,0],[7.4,0],[8.4,0],[12,0]];
+  function phase(t){
+    if(t<1.2)return '① 接近：0.2 m/s 匀速';
+    if(t<2.8)return '② 摆臂下压（0 → −61°），抬起前轴 60 mm';
+    if(t<3.6)return '③ 前轮落到台阶面';
+    if(t<4.6)return '④ 摆臂收平';
+    if(t<5.2)return '⑤ 前驱牵引，后轴贴靠台阶立面';
+    if(t<7.4)return '⑥ 摆臂支撑台阶顶面，抬起后轴';
+    if(t<8.4)return '⑦ 摆臂归位';
+    return '⑧ 稳态通过（已越过 60 mm 台阶）';
+  }
+  return {
+    id:'step',title:'② 60 mm 垂直台阶越障',
+    cam:{theta:-1.55,phi:0.28,dist:1400,target:[80,90,0]},
+    desc:'刚性轮越障几何上限 h < r：Φ90 轮（r=45）单独无法上 60 mm 台阶（h/r=1.2）。摆臂长 120 mm、轴心高 45 mm → 抬升能力 75 mm > 60 mm，靠「摆臂下压抬前轴 → 前轮落台 → 摆臂支撑抬后轴」的时序通过。',
+    defs:[
+      {key:'flip',name:'摆臂角 θf',unit:'°',color:'#f6a821'},
+      {key:'pitch',name:'车体俯仰 φ',unit:'°',color:'#37c2ff'},
+      {key:'yf',name:'前轮心高 y_f',unit:'mm',color:'#8ef58e'},
+      {key:'tau',name:'摆臂需求力矩',unit:'N·m',color:'#ff7ab6'}
+    ],
+    build:function(){
+      const P=[];
+      P.push(bxr(-900,0,-8,0,-260,260,COL.ground));
+      P.push(bxr(0,1000,0,60,-260,260,COL.step));
+      P.push(bxr(0,1000,60,61,-260,260,[0.38,0.46,0.58]));
+      return [{prims:P}];
+    },
+    reset:function(){
+      s.t=0;
+      ST.x=-520;ST.y=0;ST.z=0;ST.yaw=0;ST.pitch=0;ST.roll=0;ST.flip=0;ST.psi=0;ST.th1=0;ST.th2=Math.PI;
+      ST.spinL=0;ST.spinR=0;
+      ROOT.prims=[];
+      chartInit(this.defs);
+    },
+    step:function(dt){
+      s.t+=dt;
+      if(s.t>13){this.reset();return;}
+      const t=s.t;
+      const xr=keys(XR,t), yf=keys(YF,t), yr=keys(YR,t);
+      const ph=Math.asin(clamp((yf-yr)/150,-1,1));
+      const xf=xr+Math.sqrt(Math.max(150*150-(yf-yr)*(yf-yr),1));
+      // 根节点：让车体绕轴距中点俯仰
+      const Mx=(xr+xf)/2,My=(yr+yf)/2;
+      ST.x=Mx+45*Math.sin(ph);
+      ST.y=My-45*Math.cos(ph);
+      ST.pitch=ph;
+      ST.flip=keys(FL,t)*Math.PI/180;
+      ST.spinL+= (xr-s.lastx||0)/45; ST.spinR+= (xr-s.lastx||0)/45; s.lastx=xr;
+      const tau=Math.abs((8*9.81/2)*0.12*Math.cos(ST.flip))*1.5;
+      s.yf=yf;s.ph=ph;s.tau=tau;s.xr=xr;
+      chartPush(t,{flip:ST.flip*180/Math.PI,pitch:ph*180/Math.PI,yf:yf,tau:tau});
+      s.phase=phase(t);
+    },
+    ro:function(){
+      return [['摆臂抬升能力','75 mm（120−45）'],['台阶高度','60 mm'],['几何余量','+25%'],
+        ['当前阶段',s.phase||''],
+        ['摆臂角 θf',(ST.flip*180/Math.PI).toFixed(1)+' °'],
+        ['车体俯仰 φ',((s.ph||0)*180/Math.PI).toFixed(1)+' °'],
+        ['前轮心高',(s.yf||45).toFixed(1)+' mm'],
+        ['摆臂需求力矩',(s.tau||0).toFixed(2)+' N·m'],
+        ['摆臂额定/峰值','6.5 / 7.1 N·m']];
+    },
+    labels:function(){
+      return [
+        {id:'st',text:'台阶 60 mm',pos:[120,80,0],acc:true},
+        {id:'fl',text:'摆臂 θf = '+((ST.flip*180/Math.PI).toFixed(0))+'°',pos:[ST.x+150,ST.y+120,0],acc:false}
+      ];
+    }
+  };
+})();
+
+/* ---- ③ 30° 爬坡 ---- */
+SCENES.ramp=(function(){
+  const s={t:0};
+  const TH=30*Math.PI/180, v=150, L=606;
+  return {
+    id:'ramp',title:'③ 30° 坡度爬升',
+    cam:{theta:-1.35,phi:0.35,dist:1300,target:[280,150,0]},
+    desc:'需求附着系数 μ = tan30° + Crr = 0.577 + 0.06 = 0.637；橡胶-镀锌钢板干态可用 μ≈0.65–0.70 → 裕度仅 +2%~+10%，凝露时（μ≈0.40）不足。必须四轮全驱 + 花纹硅胶胎 + 30° 工况限速，并纳入台架验证。',
+    defs:[
+      {key:'mu',name:'需求附着系数 μ',unit:'',color:'#f6a821'},
+      {key:'muA',name:'可用 μ（干态取 0.65）',unit:'',color:'#8ef58e'},
+      {key:'tau',name:'单轮需求力矩',unit:'N·m',color:'#37c2ff'},
+      {key:'pw',name:'整机驱动电功率',unit:'W',color:'#ff7ab6'}
+    ],
+    build:function(){
+      const P=[];
+      P.push(bxr(-500,0,-8,0,-260,260,COL.ground));
+      // 斜面：顶面过 (0,0) → (606,350)
+      const mid=[303,175];
+      const nrm=[-Math.sin(TH),Math.cos(TH)];
+      const cx=mid[0]-nrm[0]*10, cy=mid[1]-nrm[1]*10;
+      const m=M4.mul(M4.T(cx,cy,0),M4.rz(TH));
+      P.push(boxAt(m,700,20,300,0,0,0,[0.30,0.36,0.46]));
+      // 平台
+      P.push(bxr(606,1100,350,358,-260,260,COL.ground));
+      return [{prims:P}];
+    },
+    reset:function(){
+      s.t=0;ST.pitch=0;ST.spinL=0;ST.spinR=0;ST.flip=0;ST.psi=0;ST.th1=0;ST.th2=Math.PI;
+      ROOT.prims=[];chartInit(this.defs);
+    },
+    step:function(dt){
+      s.t+=dt;
+      const T=1.2+L/v+1.6;
+      if(s.t>T+0.8){this.reset();return;}
+      const t=s.t;
+      let x,y,ph;
+      if(t<1.2){x=-150+v*t;y=0;ph=0;}
+      else if(t<1.2+L/v){const ss=v*(t-1.2);x=ss*Math.cos(TH);y=ss*Math.sin(TH);ph=TH;}
+      else{const ss=L+v*(t-1.2-L/v);x=Math.min(ss*Math.cos(TH),900);y=350;ph=0;}
+      ST.x=x;ST.y=y;ST.pitch=ph;
+      s.ph=ph;
+      ST.spinL+=v*dt/45;ST.spinR+=v*dt/45;
+      const Crr=0.06;
+      const mu=Math.tan(ph)+Crr*(ph>0?1:0);
+      const tau=(8*9.81*(Math.sin(ph)+Crr*Math.cos(ph))*0.045)/4;
+      const pw=4*tau*(v/45)/0.55;
+      chartPush(t,{mu:mu,muA:0.65,tau:tau,pw:pw});
+      s.mu=mu;s.tau=tau;s.pw=pw;
+    },
+    ro:function(){
+      return [['坡角','30°'],['μ 需求（含滚阻）','0.637'],['μ 可用（干态）','0.65 – 0.70'],
+        ['附着裕度','+2% ~ +10%'],['单轮需求力矩',(s.tau||0).toFixed(2)+' N·m'],['单轮额定力矩','0.78 N·m'],
+        ['整机驱动电功率',(s.pw||0).toFixed(1)+' W'],['风险','凝露工况 μ≈0.40 不足']];
+    },
+    labels:function(){
+      return [{id:'r',text:'30° 坡 · μ需求 0.637 / 可用 0.65',pos:[303,175+90,0],acc:true}];
+    }
+  };
+})();
+
+/* ---- ④ 龙骨/扣板台阶（被动悬挂） ---- */
+SCENES.grid=(function(){
+  const s={t:0,y:0,vy:0,p:0,vp:0,rl:0,vr:0,acc:0};
+  const beams=[0,400,800,1200];
+  function hAt(x){for(const b of beams){if(Math.abs(x-b)<19)return 12;}return 0;}
+  return {
+    id:'grid',title:'④ 龙骨 / 扣板 10–15 mm 台阶（被动悬挂）',
+    cam:{theta:-1.4,phi:0.22,dist:900,target:[300,60,0]},
+    desc:'主龙骨宽 38 / 高 12 / 间距 400 mm，扣板与龙骨形成 10–15 mm 落差。四轮独立短行程（±15 mm）弹性悬挂，二阶弹簧阻尼模型（k=2000 N/m，ζ=0.35）吸收冲击。',
+    defs:[
+      {key:'yb',name:'车身垂向位移',unit:'mm',color:'#37c2ff'},
+      {key:'pitch',name:'车身俯仰',unit:'°',color:'#f6a821'},
+      {key:'roll',name:'车身横滚',unit:'°',color:'#8ef58e'},
+      {key:'acc',name:'垂向加速度',unit:'m/s²',color:'#ff7ab6'}
+    ],
+    build:function(){
+      const P=[];
+      P.push(bxr(-300,1500,-8,0,-400,400,[0.20,0.24,0.30]));
+      beams.forEach(function(b){P.push(bxr(b-19,b+19,0,12,-400,400,COL.beam));});
+      return [{prims:P}];
+    },
+    reset:function(){
+      s.t=0;s.y=0;s.vy=0;s.p=0;s.vp=0;s.rl=0;s.vr=0;s.acc=0;
+      ST.x=-250;ST.y=0;ST.pitch=0;ST.roll=0;ST.spinL=0;ST.spinR=0;ST.flip=0;ST.psi=0;ST.th1=0;ST.th2=Math.PI;
+      ST.wy={FL:0,FR:0,RL:0,RR:0};
+      ROOT.prims=[];chartInit(this.defs);
+    },
+    step:function(dt){
+      s.t+=dt;const t=s.t;
+      if(t>9.5){this.reset();return;}
+      const v=200, x=-250+v*t;
+      ST.x=x;
+      const wpos={FL:[x+75,51],FR:[x+75,-51],RL:[x-75,51],RR:[x-75,-51]};
+      const hs={},ys={};
+      ['FL','FR','RL','RR'].forEach(function(k){hs[k]=hAt(wpos[k][0]);ys[k]=45+hs[k];});
+      const fAvg=(ys.FL+ys.FR)/2, rAvg=(ys.RL+ys.RR)/2, lAvg=(ys.FL+ys.RL)/2, rgt=(ys.FR+ys.RR)/2;
+      const yT=(fAvg+rAvg)/2-45, pT=(fAvg-rAvg)/150, rlT=(lAvg-rgt)/102;
+      const m=8,k=2000,c=2*0.35*Math.sqrt(k*m);
+      function step2(q,vq,tgt){
+        const a=(k/m)*(tgt-q)-(c/m)*vq;vq+=a*dt;q+=vq*dt;return [q,vq,a];
+      }
+      let r1=step2(s.y,s.vy,yT);s.y=r1[0];s.vy=r1[1];s.acc=r1[2];
+      let r2=step2(s.p,s.vp,pT);s.p=r2[0];s.vp=r2[1];
+      let r3=step2(s.rl,s.vr,rlT);s.rl=r3[0];s.vr=r3[1];
+      ST.y=s.y;ST.pitch=s.p;ST.roll=s.rl;
+      ST.spinL+=v*dt/45;ST.spinR+=v*dt/45;
+      // 各轮相对车身的悬挂行程
+      ['FL','FR','RL','RR'].forEach(function(k){
+        const px=wpos[k][0]-x, pz=wpos[k][1];
+        ST.wy[k]=clamp(ys[k]-45-(s.y+px*s.p+pz*s.rl*0.6),-15,15);
+      });
+      chartPush(t,{yb:s.y,pitch:s.p*180/Math.PI,roll:s.rl*180/Math.PI,acc:s.acc/1000});
+    },
+    ro:function(){
+      return [['龙骨间距 × 宽 × 高','400 × 38 × 12 mm'],['全行程','±15 mm（被动悬挂）'],
+        ['车身垂向位移',s.y.toFixed(2)+' mm'],['车身俯仰',(s.p*180/Math.PI).toFixed(3)+' °'],
+        ['车身横滚',(s.rl*180/Math.PI).toFixed(3)+' °'],['垂向加速度',(s.acc/1000).toFixed(2)+' m/s²'],
+        ['悬挂模型','二阶弹簧阻尼 k=2000, ζ=0.35']];
+    },
+    labels:function(){return [{id:'b',text:'龙骨 38×12 · 间距 400',pos:[400,60,0],acc:true}];}
+  };
+})();
+
+/* ---- ⑤ 机械臂展开 / 隐蔽摄录 ---- */
+SCENES.arm=(function(){
+  const s={t:0};
+  const L1=130,L2=170;               // L2 含末端 30 mm
+  const sh=[-30,148,0];              // 肩关节世界坐标
+  const tgt=[150,290,0];             // 目标末端位置（机器人坐标系）
+  const start=[-70,148,0];           // 折叠态末端
+  function ik(px,py,pz){
+    const dx=px-sh[0],dy=py-sh[1],dz=pz-sh[2];
+    const psi=Math.atan2(-dz,dx);     // ry 正向把 x 转向 -z
+    const r=Math.hypot(dx,dz), rr=Math.hypot(r,dy);
+    let c2=(rr*rr-L1*L1-L2*L2)/(2*L1*L2);c2=clamp(c2,-1,1);
+    const th2=Math.acos(c2);
+    const th1=Math.atan2(dy,r)-Math.atan2(L2*Math.sin(th2),L1+L2*Math.cos(th2));
+    return [psi,th1,th2];
+  }
+  function fk(psi,th1,th2){
+    const r=L1*Math.cos(th1)+L2*Math.cos(th1+th2);
+    const y=L1*Math.sin(th1)+L2*Math.sin(th1+th2);
+    return [sh[0]+r*Math.cos(psi),sh[1]+y,sh[2]-r*Math.sin(psi)];
+  }
+  const dist0=Math.hypot(tgt[0]-start[0],tgt[1]-start[1],tgt[2]-start[2]);
+  return {
+    id:'arm',title:'⑤ 机械臂展开至风口格栅 · 隐蔽摄录',
+    cam:{theta:-1.05,phi:0.30,dist:900,target:[60,210,0]},
+    desc:'三自由度折叠机械臂（回转 J1 + 俯仰 J2 + 折叠 J3），收纳高 ≤80 mm、完全收入车体轮廓；展开末端伸展 130+140+30 = 300 mm。逆解解析解 ≤1 ms，S 型速度规划，末端速度 100 mm/s，距目标 ≤10 mm 降至 30 mm/s 指数趋近。',
+    defs:[
+      {key:'th1',name:'J2 俯仰角',unit:'°',color:'#37c2ff'},
+      {key:'th2',name:'J3 折叠角',unit:'°',color:'#f6a821'},
+      {key:'err',name:'末端误差',unit:'mm',color:'#8ef58e'},
+      {key:'ve',name:'末端速度',unit:'mm/s',color:'#ff7ab6'}
+    ],
+    build:function(){
+      const P=[];
+      P.push(bxr(-400,600,-8,0,-400,400,[0.18,0.22,0.28]));
+      P.push(bxr(-400,600,340,350,-400,400,[0.22,0.26,0.33]));
+      // 风口格栅：12 mm 缝隙
+      for(let i=0;i<6;i++)P.push(bxr(120+i*24,132+i*24,332,340,-120,120,[0.45,0.50,0.58]));
+      return [{prims:P}];
+    },
+    reset:function(){
+      s.t=0;ST.x=0;ST.y=0;ST.z=0;ST.yaw=0;ST.pitch=0;ST.roll=0;ST.flip=0;ST.spinL=0;ST.spinR=0;
+      ST.psi=0;ST.th1=0;ST.th2=Math.PI;ST.lamp=0;
+      ROOT.prims=[];chartInit(this.defs);
+    },
+    step:function(dt){
+      s.t+=dt;const t=s.t;
+      if(t>9.5){this.reset();return;}
+      // 目标点轨迹：0–0.6 收纳；0.6–4.0 展开（≤100 mm/s）；随后收敛；6.0 后收臂
+      let p,speed;
+      const TUN=0.6, TEX=3.4;   // 0.6 → 4.0 展开
+      if(t<TUN){p=0;speed=0;}
+      else if(t<TUN+TEX){
+        const u=(t-TUN)/TEX;
+        const uu=u*u*(3-2*u);
+        p=uu;speed=dist0/TEX*(6*u*(1-u))/1000*1000;
+      } else if(t<6.0){
+        const dt2=t-(TUN+TEX);
+        const k=Math.exp(-dt2/0.35);
+        p=1;speed=dist0*0.6;
+      } else {
+        const u=clamp((t-6.0)/3.0,0,1);p=1-(u*u*(3-2*u));speed=0;
+      }
+      let tp=[lerp(start[0],tgt[0],p),lerp(start[1],tgt[1],p),lerp(start[2],tgt[2],p)];
+      if(t>=TUN+TEX&&t<6.0){
+        const dt2=t-(TUN+TEX);const k=Math.exp(-dt2/0.35);
+        // 指数趋近：末段误差按 k 收敛（仿真里把目标点提前量衰减）
+        tp=[tgt[0]-(tgt[0]-tp[0])*0, tgt[1], tgt[2]];
+      }
+      const ang=ik(tp[0],tp[1],tp[2]);
+      ST.psi=ang[0];ST.th1=ang[1];ST.th2=ang[2];
+      const ee=fk(ST.psi,ST.th1,ST.th2);
+      const err=Math.hypot(ee[0]-tgt[0],ee[1]-tgt[1],ee[2]-tgt[2]);
+      // 末端速度（数值微分）
+      if(!s.prev) s.prev=ee;
+      const vE=Math.hypot(ee[0]-s.prev[0],ee[1]-s.prev[1],ee[2]-s.prev[2])/Math.max(dt,1e-4);
+      s.prev=ee;s.err=err;s.ve=vE;
+      ST.lamp=(t>4.05&&t<6.0)?1:0;
+      chartPush(t,{th1:ST.th1*180/Math.PI,th2:ST.th2*180/Math.PI,err:err,ve:vE});
+    },
+    ro:function(){
+      return [['自由度 / 构型','3 DOF（回转+俯仰+折叠）'],['末端伸展','300 mm（130+140+30）'],
+        ['收纳高度','≤ 80 mm（含机械臂折叠）'],['J1 回转',(ST.psi*180/Math.PI).toFixed(1)+' °'],
+        ['J2 俯仰',(ST.th1*180/Math.PI).toFixed(1)+' °'],['J3 折叠',(ST.th2*180/Math.PI).toFixed(1)+' °'],
+        ['末端误差',(s.err||0).toFixed(3)+' mm'],['末端速度',(s.ve||0).toFixed(1)+' mm/s'],
+        ['抓取能力','≤100 g / 10×10×30~18×18×65 mm']];
+    },
+    labels:function(){
+      const ee=fk(ST.psi,ST.th1,ST.th2);
+      return [{id:'e',text:'末端 '+ee[0].toFixed(0)+','+ee[1].toFixed(0)+' mm',pos:[ee[0],ee[1]+40,ee[2]],acc:true},
+              {id:'g',text:'风口格栅 缝隙 12 mm',pos:[180,352,0],acc:false}];
+    }
+  };
+})();
+
+/* =====================================================================
+   9. 结构（解剖）页
+   ===================================================================== */
+function structureStatics(){
+  const P=[];
+  // 地面网格线（细条）
+  for(let i=-6;i<=6;i++){
+    P.push(bx(1600,1,2,0,-1,i*140,[0.16,0.21,0.30]));
+    P.push(bx(2,1,1600,i*140,-1,0,[0.16,0.21,0.30]));
+  }
+  return [{prims:P}];
+}
+function resetStructure(){
+  ST.x=0;ST.y=0;ST.z=0;ST.yaw=0;ST.pitch=0;ST.roll=0;ST.spinL=0;ST.spinR=0;
+  ST.flip=Math.PI;ST.psi=0;ST.th1=0;ST.th2=Math.PI;ST.lamp=0;
+  ST.wy={FL:0,FR:0,RL:0,RR:0};
+  ROOT.prims=[];
+  setStatic(structureStatics());
+}
+
+/* =====================================================================
+   10. UI / 切换
+   ===================================================================== */
+const TABS=[
+  {id:'structure',label:'结构解剖 · 爆炸图'},
+  {id:'turn',label:'① 90°转弯'},
+  {id:'step',label:'② 60 mm 越障'},
+  {id:'ramp',label:'③ 30° 爬坡'},
+  {id:'grid',label:'④ 龙骨台阶'},
+  {id:'arm',label:'⑤ 机械臂摄录'}
+];
+function buildTabs(){
+  const box=document.getElementById('tabs');
+  TABS.forEach(function(t){
+    const d=document.createElement('div');d.className='tab';d.dataset.id=t.id;d.textContent=t.label;
+    d.onclick=function(){switchTab(t.id);};
+    box.appendChild(d);
+  });
+}
+function switchTab(id){
+  TAB=id;EXPL=0;
+  document.querySelectorAll('.tab').forEach(function(el){el.classList.toggle('on',el.dataset.id===id);});
+  const aside=document.getElementById('asideTop');
+  if(id==='structure'){
+    scn=null;resetStructure();
+    CAM={theta:-0.9,phi:0.42,dist:820,target:[0,90,0]};
+    aside.innerHTML=
+      '<div class="sect"><h2>结构解剖</h2><p>四轮独立驱动 + 双侧前摆臂 + 三自由度折叠机械臂。'+
+      '拖拽旋转、滚轮缩放、右键/Shift 拖拽平移；点击零件查看规格。</p></div>'+
+      '<div class="sect"><h2>爆炸 / 装配</h2>'+
+      '<div class="row"><span>装配</span><input id="expl" type="range" min="0" max="100" value="0"/><span>爆炸</span></div>'+
+      '<div class="row"><button class="btn" id="btnFlip">摆臂：折叠</button><button class="btn" id="btnArm">机械臂：折叠</button>'+
+      '<button class="btn on" id="btnShell">外壳透明</button></div>'+
+      '<div class="row"><button class="btn" id="btnReset">重置视角</button></div></div>'+
+      '<div class="sect"><h2>关键参数</h2><div class="ro" id="structro"></div></div>'+
+      '<div class="sect"><h2>零件（点击高亮）</h2><ul id="parts"></ul></div>';
+    buildPartList();
+    selectPart(null);
+    const ex=document.getElementById('expl');
+    ex.oninput=function(){EXPL=ex.value/100;};
+    let flipFold=true,armFold=true;
+    document.getElementById('btnFlip').onclick=function(){
+      flipFold=!flipFold;ST.flip=flipFold?Math.PI:0;
+      this.textContent='摆臂：'+(flipFold?'折叠':'展开');this.classList.toggle('on',!flipFold&&false);
+    };
+    document.getElementById('btnArm').onclick=function(){
+      armFold=!armFold;
+      if(armFold){ST.th1=0;ST.th2=Math.PI;}else{ST.th1=-0.15;ST.th2=1.42;}
+      this.textContent='机械臂：'+(armFold?'折叠':'展开');
+    };
+    document.getElementById('btnShell').onclick=function(){
+      SHELL_ON=!SHELL_ON;this.classList.toggle('on',SHELL_ON);
+    };
+    document.getElementById('btnReset').onclick=function(){
+      CAM={theta:-0.9,phi:0.42,dist:820,target:[0,90,0]};
+    };
+    fillStructReadouts();
+  }else{
+    scn=SCENES[id];
+    setStatic(scn.build());
+    CAM=JSON.parse(JSON.stringify(scn.cam));
+    aside.innerHTML=
+      '<div class="sect"><h2>'+scn.title+'</h2><p>'+scn.desc+'</p></div>'+
+      '<div class="sect"><h2>播放控制</h2>'+
+      '<div class="row"><button class="btn on" id="btnPlay">暂停</button>'+
+      '<button class="btn" id="btnReplay">重播</button>'+
+      '<span>速度</span><input id="spd" type="range" min="25" max="200" value="100"/><span id="spdv">1.0×</span></div></div>'+
+      '<div class="sect"><h2>变量曲线（小图）</h2><div id="sparks"></div></div>'+
+      '<div class="sect"><h2>实时读数</h2><div class="ro" id="ro"></div></div>'+
+      '<div class="sect"><p class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</p></div>';
+    scn.reset();
+    chartInit(scn.defs);
+    PLAY=true;
+    document.getElementById('btnPlay').onclick=function(){
+      PLAY=!PLAY;this.textContent=PLAY?'暂停':'继续';this.classList.toggle('on',PLAY);
+    };
+    document.getElementById('btnReplay').onclick=function(){scn.reset();chartInit(scn.defs);PLAY=true;
+      const b=document.getElementById('btnPlay');if(b){b.textContent='暂停';b.classList.add('on');}};
+    const spd=document.getElementById('spd');
+    spd.oninput=function(){SPEED=spd.value/100;document.getElementById('spdv').textContent=SPEED.toFixed(1)+'×';};
+    SPEED=1;
+  }
+  HI=null;
+}
+function fillStructReadouts(){
+  const el=document.getElementById('structro');
+  if(!el)return;
+  el.innerHTML=
+    '<span>整机尺寸（收纳）</span><span>230 × 120 × 200 mm</span>'+
+    '<span>整机质量</span><span>≤ 8 kg</span>'+
+    '<span>越障 / 爬坡</span><span>≥60 mm / ≥30°</span>'+
+    '<span>轮径 / 轮距 / 轴距</span><span>Φ90 / 102 / 150 mm</span>'+
+    '<span>摆臂长 / 抬升能力</span><span>120 mm / 75 mm</span>'+
+    '<span>末端操作半径</span><span>300 mm</span>'+
+    '<span>机械臂折叠高</span><span>≤ 80 mm</span>'+
+    '<span>电池</span><span>176 Wh / 14×18650</span>'+
+    '<span>通信</span><span>4G + 有线双链路</span>';
+}
+
+/* =====================================================================
+   11. 主循环
+   ===================================================================== */
+let lastT=0,frameCount=0;
+function loop(ts){
+  const dt=Math.min(0.05,((ts-lastT)||16)/1000);lastT=ts;
+  if(TAB!=='structure'&&scn){
+    if(PLAY)scn.step(dt*SPEED);
+    if(scn.follow){const tg=scn.follow();for(let i=0;i<3;i++)CAM.target[i]+=(tg[i]-CAM.target[i])*0.08;}
+    updateWorld();
+    render();
+    drawOverlayAndCharts();
+  }else{
+    updateWorld();
+    render();
+    drawStructOverlay();
+  }
+  frameCount++;
+  requestAnimationFrame(loop);
+}
+function drawOverlayAndCharts(){
+  if(scn.labels)setLabels(scn.labels());
+  const hud=document.getElementById('hud');
+  hud.innerHTML='<b>'+scn.title+'</b>';
+  if(frameCount%4===0){
+    const ro=document.getElementById('ro');
+    if(ro){let h='';scn.ro().forEach(function(r){h+='<span>'+r[0]+'</span><span>'+r[1]+'</span>';});ro.innerHTML=h;}
+  }
+  chartDraw();
+  window.__probe.t=scn?scn.id:'';window.__probe.frames=frameCount;
+}
+function drawStructOverlay(){
+  setLabels([
+    {id:'d1',text:'高 200 mm',pos:[0,215,0],acc:false},
+    {id:'d2',text:'长 230 mm × 宽 120 mm',pos:[0,-38,130],acc:false},
+    {id:'d3',text:'内接圆 Ø259.4 mm',pos:[0,-38,-130],acc:false}
+  ]);
+  document.getElementById('hud').innerHTML='<b>结构解剖</b>　爆炸滑杆 0–100 展开零件';
+  window.__probe.frames=frameCount;window.__probe.t='structure';
+}
+
+/* =====================================================================
+   12. 启动
+   ===================================================================== */
+initGL();
+MESH.cube=meshCube();
+MESH.cyl=meshCyl(28);
+buildRig();
+buildTabs();
+  window.__probe={ok:true,nodes:NODES.length,tab:TAB,gl:!!gl,frames:0,t:''};
+switchTab('structure');
+(function hashInit(){
+  const h=(location.hash||'').replace('#','');
+  if(!h)return;
+  const p=h.split('@');const id=p[0];const at=p[1]!=null?parseFloat(p[1]):null;
+  if(id==='structure'){
+    switchTab('structure');
+    if(at!=null){EXPL=at/100;const el=document.getElementById('expl');if(el)el.value=at;}
+  }else if(SCENES[id]){
+    switchTab(id);
+    if(at!=null&&isFinite(at)){const n=Math.round(at/0.016);for(let i=0;i<n;i++)scn.step(0.016);}
+    if(scn&&scn.follow){const tg=scn.follow();CAM.target=[tg[0],tg[1],tg[2]];}
+  }
+})();
+requestAnimationFrame(loop);
+window.addEventListener('resize',function(){syncSize();});
+})();
+</script>
+</body>
+</html>
+>
